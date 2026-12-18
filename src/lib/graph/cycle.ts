@@ -4,7 +4,7 @@ import type { CanvasEdge } from "@/types/graph"
 
 export function wouldCreateCycle(
   connection: Pick<Connection, "source" | "target">,
-  edges: CanvasEdge[],
+  edges: Pick<CanvasEdge, "source" | "target">[],
 ): boolean {
   if (!connection.source || !connection.target) return false
   if (connection.source === connection.target) return true

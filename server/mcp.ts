@@ -7,56 +7,102 @@ import {
   suggestConnections,
   findSafeConnections,
   validateConnection,
-  loadConnections,
   suggestFormWiring,
   ComponentDef,
 } from "../src/lib/connection-engine.ts"
+import { arrayJson, json } from "./mcp-budget.ts"
 
 // ---------------------------------------------------------------------------
 // MCP API URL for the HTTP bridge (starts the website dev server)
 // ---------------------------------------------------------------------------
 const MCP_API_URL = process.env.MCP_API_URL || "http://localhost:5173/api"
+const BRIDGE_TIMEOUT_MS = 5000
 
 const server = new McpServer({ name: "shadcncanvas", version: "1.0.0" })
 
-// ---------- Tools ----------
+// ---------- Helpers ----------
+
+function errorResult(message: string) {
+  return {
+    content: [{ type: "text" as const, text: json({ ok: false, error: message }) }],
+    isError: true,
+  }
+}
+
+async function bridge(path: string, init?: RequestInit): Promise<{ response: Response; data: any }> {
+  const url = `${MCP_API_URL}${path}`
+  let response: Response
+  try {
+    response = await fetch(url, { ...init, signal: AbortSignal.timeout(BRIDGE_TIMEOUT_MS) })
+  } catch (err) {
+    throw new Error(
+      `MCP bridge unreachable at ${url}. Start it with 'bun run dev'. (${String(err)})`,
+    )
+  }
+  const data = await response.json().catch(() => ({}))
+  return { response, data }
+}
 
 server.tool(
   "list_components",
-  "List the UI components available in the shadcncanvas graph editor. Optionally filter by category.",
-  { category: z.string().optional().describe("Filter by component category (e.g. form, layout, charts)") },
-  async ({ category }) => {
+  "List the UI components available in the shadcncanvas graph editor. Optionally filter by category. Use compact=true to shrink output (defaultProps stripped).",
+  {
+    category: z.string().optional().describe("Filter by component category (e.g. form, layout, charts)"),
+    compact: z.boolean().optional().default(false).describe("Strip defaultProps from results (defaultProps is verbose; use false for full detail)"),
+    limit: z.number().int().nonnegative().optional().describe("Max components to return (default: all that fit the budget)"),
+  },
+  async ({ category, compact = false, limit }) => {
     const components = Object.values(nodeRegistry)
       .filter((component) => !category || component.category === category)
-      .map(({ type, label, category, defaultProps }) => ({ type, label, category, defaultProps }))
+      .map(({ type, label, category: cat, defaultProps, inputs, outputs }) => ({
+        type,
+        label,
+        category: cat,
+        defaultProps: compact ? undefined : defaultProps,
+        inputs,
+        outputs,
+      }))
 
     if (components.length === 0) {
       return {
-        content: [{ type: "text", text: `No components found for category "${category}".` }],
-        isError: true,
+        content: [
+          {
+            type: "text" as const,
+            text: json({ components: [], total: 0, category: category ?? null, note: `No components in category "${category}".` }),
+          },
+        ],
       }
     }
 
-    return { content: [{ type: "text", text: JSON.stringify(components, null, 2) }] }
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: arrayJson(components, "components", { limit, extra: { category: category ?? null } }),
+        },
+      ],
+    }
   },
 )
 
 server.tool(
   "get_component_schema",
-  "Get the configurable properties and input/output ports for a graph component.",
+  "Get the default props, configurable properties, and input/output ports for a graph component (compact).",
   { component: z.string().describe("Component type, such as button or form") },
   async ({ component }) => {
     const definition = nodeRegistry[component]
     if (!definition) {
-      return {
-        content: [{ type: "text", text: `Unknown component: ${component}. Call list_components to see available types.` }],
-        isError: true,
-      }
+      return errorResult(`Unknown component: ${component}. Call list_components to see available types.`)
     }
 
     const { type, label, category, defaultProps, configurableProps, inputs, outputs } = definition
     return {
-      content: [{ type: "text", text: JSON.stringify({ type, label, category, defaultProps, configurableProps, inputs, outputs }, null, 2) }],
+      content: [
+        {
+          type: "text" as const,
+          text: json({ type, label, category, inputs, outputs, defaultProps, configurableProps }),
+        },
+      ],
     }
   },
 )
@@ -72,7 +118,7 @@ server.tool(
       label: categoryLabels[category],
       count: nodes.length,
     }))
-    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] }
+    return { content: [{ type: "text" as const, text: json(result) }] }
   },
 )
 
@@ -86,14 +132,12 @@ server.resource(
       {
         uri: uri.href,
         mimeType: "application/json",
-        text: JSON.stringify(
+        text: json(
           Array.from(getNodesByCategory().entries()).map(([category, nodes]) => ({
             category,
             label: categoryLabels[category],
             components: nodes.map((n) => ({ type: n.type, label: n.label })),
           })),
-          null,
-          2,
         ),
       },
     ],
@@ -101,35 +145,14 @@ server.resource(
 )
 
 // ---------- Prompts ----------
-
-server.prompt(
-  "build_form",
-  "Generate a shadcncanvas form component graph from a list of field names.",
-  { fields: z.string().describe("Comma-separated field names, e.g. 'name,email,password'") },
-  async ({ fields }) => {
-    const fieldList = fields
-      .split(",")
-      .map((f) => f.trim())
-      .filter(Boolean)
-
-    if (fieldList.length === 0) {
-      return {
-        messages: [
-          { role: "user", content: { type: "text", text: "No fields provided. Please supply comma-separated field names." } },
-        ],
-      }
-    }
-
-    const text = `Build a shadcncanvas form with these fields: ${fieldList.join(", ")}. Use the "form" component with inputs for each field, wire submit output, and set sensible defaults.`
-    return { messages: [{ role: "user", content: { type: "text", text } }] }
-  },
-)
+// NOTE: build_form prompt removed in favor of suggest_form + build_graph tools.
+// The agent should use list_components → suggest_form → build_graph for form creation.
 
 // ---------- Connection tools (intelligent wiring) ----------
 
 server.tool(
   "suggest_connection",
-  "Suggest a connection between two components. Given a source component and a target component, returns compatible input/output port matches with confidence scores and reasons.",
+  "Suggest a connection between two components. Returns up to 10 type-compatible output→input matches ranked by confidence.",
   {
     source: z.string().describe("Source component type, e.g. 'form' or 'input'"),
     target: z.string().describe("Target component type, e.g. 'input' or 'select'"),
@@ -137,19 +160,11 @@ server.tool(
   async ({ source, target }) => {
     const def = nodeRegistry[source]
     if (!def) {
-      return {
-        content: [
-          { type: "text", text: `Unknown source component: ${source}. Call list_components to see available types.` },
-        ],
-      }
+      return errorResult(`Unknown source component: ${source}. Call list_components to see available types.`)
     }
     const targetDef = nodeRegistry[target]
     if (!targetDef) {
-      return {
-        content: [
-          { type: "text", text: `Unknown target component: ${target}. Call list_components to see available types.` },
-        ],
-      }
+      return errorResult(`Unknown target component: ${target}. Call list_components to see available types.`)
     }
     const targetComponent: ComponentDef = {
       id: target,
@@ -160,26 +175,20 @@ server.tool(
       defaultProps: targetDef.defaultProps,
       schemaKey: target,
     }
-    const suggestions = suggestConnections(source, [targetComponent])
-    const safe = findSafeConnections(source)
-    const all = loadConnections()
+    const suggestions = suggestConnections(source, [targetComponent]).slice(0, 10)
     return {
       content: [
         {
-          type: "text",
-          text: JSON.stringify(
-            {
-              source: def.type,
-              sourceLabel: def.label,
-              target: targetDef.type,
-              targetLabel: targetDef.label,
-              suggestions: suggestions.slice(0, 10),
-              targetSafeConnections: safe,
-              allConnections: all,
-            },
-            null,
-            2,
-          ),
+          type: "text" as const,
+          text: json({
+            source: def.type,
+            sourceLabel: def.label,
+            target: targetDef.type,
+            targetLabel: targetDef.label,
+            count: suggestions.length,
+            suggestions,
+            note: suggestions.length === 0 ? "No type-compatible ports between these components." : undefined,
+          }),
         },
       ],
     }
@@ -188,23 +197,25 @@ server.tool(
 
 server.tool(
   "find_safe_connections",
-  "Find all type-safe connection candidates for a given source component across the whole registry. Returns ranked suggestions sorted by compatibility score.",
-  { component: z.string().describe("Component type, e.g. 'form' or 'apiCall'") },
-  async ({ component }) => {
-    const safe = findSafeConnections(component)
+  "Find type-safe connection candidates for a given source component. Use suggest_connection for a single target pair (cheaper).",
+  {
+    component: z.string().describe("Component type, e.g. 'form' or 'apiCall'"),
+    limit: z.number().int().nonnegative().optional().describe("Max candidates to return (default 25)"),
+  },
+  async ({ component, limit = 25 }) => {
     const def = nodeRegistry[component]
     if (!def) {
-      return {
-        content: [
-          { type: "text", text: `Unknown component: ${component}. Call list_components to see available types.` },
-        ],
-      }
+      return errorResult(`Unknown component: ${component}. Call list_components to see available types.`)
     }
+    const safe = findSafeConnections(component)
     return {
       content: [
         {
-          type: "text",
-          text: JSON.stringify({ component: def.type, label: def.label, category: def.category, safeConnections: safe, totalSuggestions: safe.length }, null, 2),
+          type: "text" as const,
+          text: arrayJson(safe, "safeConnections", {
+            limit,
+            extra: { component: def.type, label: def.label, category: def.category, limit },
+          }),
         },
       ],
     }
@@ -225,18 +236,17 @@ server.tool(
     return {
       content: [
         {
-          type: "text",
-          text: JSON.stringify({ ok, errors, suggestions: suggestions.slice(0, 5), score }, null, 2),
+          type: "text" as const,
+          text: json({ ok, errors, suggestions: suggestions.slice(0, 5), score }),
         },
       ],
     }
   },
 )
 
-
 server.tool(
   "suggest_form",
-  "Generate an intelligent form wiring plan. Suggests how to connect form fields, validation, and submission using component outputs and inputs.",
+  "Generate a build_graph plan for a form from field names. Returns components (form + fields) and no edges: form collects values through props.fields.",
   { fields: z.string().describe("Comma-separated field names, e.g. 'name,email,password'") },
   async ({ fields }) => {
     const fieldList = fields
@@ -245,46 +255,21 @@ server.tool(
       .filter(Boolean)
 
     if (fieldList.length === 0) {
-      return {
-        content: [{ type: "text", text: "No fields provided. Please supply comma-separated field names." }],
-        isError: true,
-      }
+      return errorResult("No fields provided. Please supply comma-separated field names.")
     }
 
-    // Map field names to registry component types (form fields are usually 'input', 'select', 'checkbox', etc.)
-    const fieldComponents: Record<string, string> = {
-      name: "input",
-      email: "input",
-      password: "input",
-      number: "input",
-      text: "input",
-      checkbox: "checkbox",
-      switch: "switch",
-      select: "select",
-      textarea: "textarea",
-      date: "calendar",
-      phone: "input",
-      url: "input",
-    }
-
-    const usedFields: string[] = []
-    const connections: string[] = []
-
-    for (const field of fieldList) {
-      const type = fieldComponents[field.toLowerCase()] || "input"
-      if (!usedFields.includes(type)) {
-        usedFields.push(type)
-        connections.push(`    ${type} (value) → form payload (data binding)`)
-      }
-    }
-
-    const suggestions = suggestFormWiring(usedFields)
+    const plan = suggestFormWiring(fieldList)
 
     return {
       content: [
         {
-          type: "text",
-          text: `Build a shadcncanvas form with fields: ${fieldList.join(", ")}.\n\nIntelligence recommendations:\n${suggestions.map((s) => `  • ${s.sourceId}.${s.sourcePort} → ${s.targetId}.${s.targetPort} (${s.reason})`).join("\n")}\n\nSuggested wiring plan:\n${connections.join("\n")}`,
+          type: "text" as const,
+          text: json({
+            ok: true,
+            fields: fieldList,
+            ...plan,
+            note: "Pass components to build_graph. The form reads values from its fields prop; add edges only between field outputs and other components' inputs.",
+          }),
         },
       ],
     }
@@ -305,41 +290,21 @@ server.tool(
   },
   async ({ componentType, props = {} }) => {
     try {
-      const response = await fetch(`${MCP_API_URL}/nodes`, {
+      const { response, data } = await bridge("/nodes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ componentType, props }),
       })
-      const data = await response.json()
       if (!response.ok) {
-        return {
-          content: [{
-            type: "text",
-            text: JSON.stringify({ ok: false, error: data.error }, null, 2),
-          }],
-        }
+        return errorResult(data.error ?? `HTTP ${response.status}`)
       }
       return {
-        content: [{
-          type: "text",
-          text: JSON.stringify({
-            ok: true,
-            message: `Component "${data.componentType}" created on canvas`,
-            nodeId: data.nodeId,
-            componentType: data.componentType,
-            label: data.label,
-          }, null, 2),
-        }],
+        content: [{ type: "text" as const, text: json({ ok: true, id: data.nodeId, componentType }) }],
       }
     } catch (err) {
-      return {
-        content: [{
-          type: "text",
-        text: JSON.stringify({ ok: false, error: String(err) }, null, 2),
-      }],
-      }
+      return errorResult(String(err))
     }
-  }
+  },
 )
 
 // ============================================================================
@@ -348,55 +313,138 @@ server.tool(
 // ============================================================================
 server.tool(
   "create_connection",
-  "Create a data connection between two components. The source component's output value flows through this connection to the target component's input. Validates type compatibility before creating the edge.",
+  "Create a data connection between two components. Source output flows to target input. Validates type compatibility before creating the edge.",
   {
-    source: z.string().describe("Source component type, e.g. 'input' or 'form'"),
-    sourcePort: z.string().describe("Source port key, e.g. 'value' or 'payload'"),
-    target: z.string().describe("Target component type, e.g. 'form' or 'card'"),
-    targetPort: z.string().describe("Target port key, e.g. 'payload' or 'data'"),
-    transform: z.string().optional().describe("Transform to apply to the value (e.g. 'invert', 'negate')"),
+    source: z.string().describe("Source component type"),
+    sourcePort: z.string().describe("Source port key"),
+    target: z.string().describe("Target component type"),
+    targetPort: z.string().describe("Target port key"),
+    transform: z.string().optional().describe("Transform to apply to the value (e.g. 'invert')"),
   },
   async ({ source, sourcePort, target, targetPort, transform }) => {
     try {
-      const response = await fetch(`${MCP_API_URL}/connections`, {
+      const { response, data } = await bridge("/connections", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source, sourcePort, target, targetPort, transform }),
-      });
-      const data = await response.json();
+      })
       if (!response.ok) {
-        return {
-          content: [{ type: "text", text: JSON.stringify({ ok: false, error: data.error }, null, 2) }],
-        };
+        return errorResult(data.error ?? `HTTP ${response.status}`)
       }
       return {
-        content: [{ type: "text", text: JSON.stringify({ ok: true, connection: data.connection }, null, 2) }],
-      };
+        content: [{ type: "text" as const, text: json({ ok: true, id: data.connection.id }) }],
+      }
     } catch (err) {
-      return {
-        content: [{ type: "text", text: JSON.stringify({ ok: false, error: String(err) }, null, 2) }],
-      };
+      return errorResult(String(err))
     }
   },
-);
+)
+
+// ============================================================================
+// MCP Tool: build_graph
+// Declarative batch: create components and connections in one call.
+// Reduces an 11-call sequence to a single call.
+// ============================================================================
+server.tool(
+  "build_graph",
+  "Create components and connections in one declarative call. Accepts { components: [{type, props}], connections: [{source, sourcePort, target, targetPort, transform, sourceRef?, targetRef?}] }. sourceRef/targetRef are indexes into components to target a specific duplicate instance.",
+  {
+    components: z.array(
+      z.object({
+        type: z.string().describe("Component type, e.g. 'button', 'form'"),
+        props: z.record(z.string(), z.any()).optional().describe("Optional props to override defaults"),
+      }),
+    ).describe("Components to create on the canvas"),
+    connections: z.array(
+      z.object({
+        source: z.string().describe("Source component type"),
+        sourcePort: z.string().describe("Source port key"),
+        target: z.string().describe("Target component type"),
+        targetPort: z.string().describe("Target port key"),
+        transform: z.string().optional().describe("Transform to apply to the value (e.g. 'invert')"),
+        sourceRef: z.number().optional().describe("Index into components for the source instance"),
+        targetRef: z.number().optional().describe("Index into components for the target instance"),
+      }),
+    ).describe("Connections to create (source output → target input)"),
+  },
+  async ({ components = [], connections = [] }) => {
+    try {
+      const { response, data } = await bridge("/batch-nodes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ components, connections }),
+      })
+      if (!response.ok) {
+        const detail = Array.isArray(data.errors) ? data.errors.join("; ") : (data.error ?? `HTTP ${response.status}`)
+        return errorResult(detail)
+      }
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: json({
+              ok: true,
+              nodes: data.nodes,
+              connectionIds: (data.connections ?? []).map((connection: { id: string }) => connection.id),
+            }),
+          },
+        ],
+      }
+    } catch (err) {
+      return errorResult(String(err))
+    }
+  },
+)
+
+// ============================================================================
+// MCP Tool: get_guide
+// Read-only workflow guide (~200 tokens). Use as the recommended entrypoint.
+// ============================================================================
+server.tool(
+  "get_guide",
+  "Recommended workflow for shadcncanvas agents: discover components, build a form, wire it up.",
+  {},
+  async () => {
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: json([
+            { step: 1, tool: "list_components", args: { compact: true, limit: 25 }, note: "Discover component types; paginate with limit when truncated" },
+            { step: 2, tool: "get_component_schema", args: { component: "form" }, note: "Read defaultProps and ports before setting props" },
+            { step: 3, tool: "build_graph", args: { components: [{ type: "form" }, { type: "input" }], connections: [{ source: "form", sourcePort: "submitted", target: "input", targetPort: "disabled", transform: "invert", sourceRef: 0, targetRef: 1 }] }, note: "Create + wire in one call; use refs for specific instances" },
+            { step: 4, tool: "validate_connection", args: { source: "form", sourcePort: "submitted", target: "input", targetPort: "disabled" }, note: "Verify compatibility before building" },
+            { step: 5, tool: "suggest_form", args: { fields: "name,email" }, note: "Get a ready build_graph plan for a form" },
+          ]),
+        },
+      ],
+    }
+  },
+)
 
 server.tool(
   "list_connections",
-  "List all saved component connections (edges) in the graph store.",
-  {},
-  async () => {
+  "List saved component connections (edges) in the graph store.",
+  { limit: z.number().int().nonnegative().optional().describe("Max connections to return (default 25)") },
+  async ({ limit = 25 }) => {
     try {
-      const response = await fetch(`${MCP_API_URL}/connections`);
-      const data = await response.json();
+      const { response, data } = await bridge("/connections")
       if (!response.ok) {
-        return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: data.error }, null, 2) }] };
+        return errorResult(data.error ?? `HTTP ${response.status}`)
       }
-      return { content: [{ type: "text", text: JSON.stringify(data.connections, null, 2) }] };
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: arrayJson(data.connections ?? [], "connections", { limit }),
+          },
+        ],
+      }
     } catch (err) {
-      return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: String(err) }, null, 2) }] };
+      return errorResult(String(err))
     }
   },
-);
+)
 
 server.tool(
   "delete_connection",
@@ -404,19 +452,18 @@ server.tool(
   { connectionId: z.string().describe("Connection ID, e.g. 'conn_1234567890'") },
   async ({ connectionId }) => {
     try {
-      const response = await fetch(`${MCP_API_URL}/connections/${connectionId}`, {
-        method: "DELETE",
-      });
-      const data = await response.json();
+      const { response, data } = await bridge(`/connections/${connectionId}`, { method: "DELETE" })
       if (!response.ok) {
-        return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: data.error }, null, 2) }] };
+        return errorResult(data.error ?? `HTTP ${response.status}`)
       }
-      return { content: [{ type: "text", text: JSON.stringify({ ok: true, message: "Connection deleted" }, null, 2) }] };
+      return {
+        content: [{ type: "text" as const, text: json({ ok: true, id: connectionId }) }],
+      }
     } catch (err) {
-      return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: String(err) }, null, 2) }] };
+      return errorResult(String(err))
     }
   },
-);
+)
 
 // ---------- Transport (entrypoint) ----------
 

@@ -167,9 +167,7 @@ export function listCategories() {
  * Strings can be connected to any string-type target port; booleans only to booleans; numbers only to numbers.
  */
 export function isTypeCompatible(a: PortDef, b: PortDef): boolean {
-  if (a.type === b.type) return true
-  if (a.type === "string" && b.type === "string") return true
-  return false
+  return a.type === b.type
 }
 
 /**
@@ -221,6 +219,9 @@ export function suggestConnections(
     for (const outPort of source.outputs) {
       for (const inPort of target.inputs) {
         const { score, reason } = connectionScore(outPort, inPort)
+        if (score === 0) continue
+
+        const namedMatch = outPort.key === inPort.key
         suggestions.push({
           id: `${sourceId}->${target.id}:${outPort.key}->${inPort.key}`,
           sourceId: sourceId,
@@ -231,9 +232,9 @@ export function suggestConnections(
           targetLabel: target.label,
           targetPort: inPort.key,
           targetPortType: inPort.type,
-          match: score > 0,
-          score,
-          reason,
+          match: true,
+          score: Math.min(100, score + (namedMatch ? 5 : 0)),
+          reason: namedMatch ? `${reason} — matching port names` : reason,
         })
       }
     }
@@ -258,70 +259,55 @@ export function findSafeConnections(componentId: string): ConnectionSuggestion[]
 
 /**
  * Suggest an entire form wiring from a list of field components.
- * Returns a data-flow plan: inputs → fields → form → submit output.
+ * Form values are configured through `form.props.fields`; the form has no
+ * per-field input ports, so port-level field→form edges are not suggested.
  */
-export function suggestFormWiring(fieldComponentIds: string[]): ConnectionSuggestion[] {
-  const suggestions: ConnectionSuggestion[] = []
-  const source = getComponentDef("form")
-  if (!source) return suggestions
+export type FormWiringPlan = {
+  components: Array<{ type: string; props: Record<string, unknown> }>
+  connections: never[]
+}
 
-  const fieldDefs = fieldComponentIds
-    .map((id) => getComponentDef(id))
-    .filter(Boolean) as ComponentDef[]
-
-  // For each field that produces a value, suggest wiring into the form
-  for (const field of fieldDefs) {
-    // form has outputs: submitted, isValid, payload
-    // We suggest connecting the field's value output to the form's payload output
-    // as a data-binding example.
-    if (field.outputs.length > 0) {
-      for (const outPort of field.outputs) {
-        // Suggest connecting to form's payload output (generic string data flow)
-        const formPayload = source.outputs.find((o) => o.key === "payload")
-        if (formPayload && isTypeCompatible(outPort, formPayload)) {
-          suggestions.push({
-            id: `field-${field.id}->form-payload`,
-            sourceId: field.id,
-            sourceLabel: field.label,
-            sourcePort: outPort.key,
-            sourcePortType: outPort.type,
-            targetId: "form",
-            targetLabel: source.label,
-            targetPort: formPayload.key,
-            targetPortType: formPayload.type,
-            match: true,
-            score: 88,
-            reason: `Field value → form payload (data binding)`,
-          })
-        }
-      }
-    }
+export function suggestFormWiring(fieldNames: string[]): FormWiringPlan {
+  const fieldMap: Record<string, { component: string; inputType?: string }> = {
+    email: { component: "input", inputType: "email" },
+    password: { component: "input", inputType: "password" },
+    number: { component: "input", inputType: "number" },
+    phone: { component: "input", inputType: "tel" },
+    url: { component: "input", inputType: "url" },
+    checkbox: { component: "checkbox" },
+    switch: { component: "switch" },
+    select: { component: "select" },
+    textarea: { component: "textarea" },
+    date: { component: "calendar" },
   }
 
-  // Suggest "submitted" toggle from the last field's valid output
-  if (fieldDefs.length > 0) {
-    const lastField = fieldDefs[fieldDefs.length - 1]
-    const submitPort = source.outputs.find((o) => o.key === "submitted")
-    if (submitPort && lastField.outputs.some((o) => o.type === "boolean")) {
-      const boolPort = lastField.outputs.find((o) => o.type === "boolean")!
-      suggestions.push({
-        id: `validated->form-submitted`,
-        sourceId: lastField.id,
-        sourceLabel: lastField.label,
-        sourcePort: boolPort.key,
-        sourcePortType: boolPort.type,
-        targetId: "form",
-        targetLabel: source.label,
-        targetPort: "submitted",
-        targetPortType: submitPort.type,
-        match: true,
-        score: 85,
-        reason: "form submitted (validation gate)",
-      })
-    }
-  }
+  const specs = fieldNames.map((name) => ({
+    name,
+    ...(fieldMap[name.toLowerCase()] ?? { component: "input" }),
+  }))
 
-  return suggestions
+  return {
+    components: [
+      {
+        type: "form",
+        props: {
+          title: "Form",
+          fields: specs.map((spec) => ({
+            name: spec.name,
+            type: spec.inputType ?? spec.component,
+            required: false,
+          })),
+        },
+      },
+      ...specs.map((spec) => ({
+        type: spec.component,
+        props: spec.inputType
+          ? { inputType: spec.inputType, placeholder: spec.name }
+          : { placeholder: spec.name },
+      })),
+    ],
+    connections: [],
+  }
 }
 
 // ------------------------------------------------------------------ validation
@@ -329,6 +315,7 @@ export function suggestFormWiring(fieldComponentIds: string[]): ConnectionSugges
 /**
  * Validate a proposed connection against the registry.
  * Returns { ok: true } with a compatibility report, or { ok: false, errors } with details.
+ * Port/type only — the API layer rejects duplicate or cyclic edges against the live graph.
  */
 export function validateConnection(
   sourceId: string,
@@ -362,11 +349,10 @@ export function validateConnection(
     return { ok: false, errors: [`Target component "${targetId}" has no port "${targetPort}"`], suggestions: [], score: 0 }
   }
 
-  // Check for cycles (simple: no connection back to source)
-  loadConnections()
-  // (cycle detection would require the connection store; here we just note it)
-
-  const { score } = connectionScore(sourcePortDef, targetPortDef)
+  // Type compatibility only: cycle/duplicate checks need the live graph and
+  // are enforced by the API layer that persists connections.
+  const base = connectionScore(sourcePortDef, targetPortDef)
+  const score = base.score === 0 ? 0 : Math.min(100, base.score + (sourcePort === targetPort ? 5 : 0))
 
   if (score === 0) {
     errors.push(`Type mismatch: cannot connect ${sourceId}.${sourcePort} → ${targetId}.${targetPort} (${sourcePortDef.type} → ${targetPortDef.type})`)
@@ -377,7 +363,7 @@ export function validateConnection(
     ok: score > 0,
     errors,
     suggestions,
-    score: score,
+    score,
   }
 }
 

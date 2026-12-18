@@ -21,6 +21,7 @@ import type {
 } from "@/types/graph"
 
 type Snapshot = {
+  connections: ComponentConnection[]
   nodes: CanvasNode[]
   edges: CanvasEdge[]
 }
@@ -29,7 +30,7 @@ const MAX_HISTORY = 40
 
 const activeApiControllers = new Map<string, AbortController>()
 
-import { addConnection, removeConnection, listConnections, type Connection as ComponentConnection } from "../lib/connection-engine.ts"
+import { addConnection, removeConnection, type Connection as ComponentConnection } from "../lib/connection-engine.ts"
 
 type GraphStore = {
   nodes: CanvasNode[]
@@ -52,7 +53,7 @@ type GraphStore = {
   removeConnection: (connId: string) => boolean
   listConnections: () => ComponentConnection[]
   mergeRemoteNodes: (nodes: CanvasNode[]) => void
-  mergeRemoteConnections: (connections: ComponentConnection[]) => void
+  syncRemoteConnections: (connections: ComponentConnection[]) => void
   mergeRemoteEdges: (edges: CanvasEdge[]) => void
   clearCanvas: () => void
   onNodesChange: (changes: NodeChange<CanvasNode>[]) => void
@@ -83,8 +84,8 @@ type GraphStore = {
   triggerApiCall: (nodeId: string) => Promise<void>
 }
 
-function cloneSnapshot(nodes: CanvasNode[], edges: CanvasEdge[]): Snapshot {
-  return structuredClone({ nodes, edges })
+function cloneSnapshot({ nodes, edges, connections }: Snapshot): Snapshot {
+  return structuredClone({ nodes, edges, connections })
 }
 
 function edgeKey(
@@ -116,6 +117,10 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
     set({
       nodes,
       edges,
+      connections: [],
+      selectedNodeId: null,
+      selectedEdgeId: null,
+      selectedNodeIds: [],
       history: [],
       future: [],
       ...syncHistoryFlags({ history: [], future: [] }),
@@ -123,8 +128,8 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
   },
 
   pushHistory: () => {
-    const { nodes, edges, history } = get()
-    const snapshot = cloneSnapshot(nodes, edges)
+    const { history } = get()
+    const snapshot = cloneSnapshot(get())
     const nextHistory = [...history, snapshot].slice(-MAX_HISTORY)
     set({
       history: nextHistory,
@@ -134,44 +139,44 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
   },
 
   undo: () => {
-    const { history, future, nodes, edges } = get()
+    const { history, future } = get()
     if (history.length === 0) return
 
     const previous = history[history.length - 1]
     const nextHistory = history.slice(0, -1)
-    const nextFuture = [cloneSnapshot(nodes, edges), ...future].slice(
+    const nextFuture = [cloneSnapshot(get()), ...future].slice(
       0,
       MAX_HISTORY,
     )
 
     set({
-      nodes: previous.nodes,
-      edges: previous.edges,
+      ...previous,
       history: nextHistory,
       future: nextFuture,
       selectedNodeId: null,
       selectedEdgeId: null,
+      selectedNodeIds: [],
       ...syncHistoryFlags({ history: nextHistory, future: nextFuture }),
     })
   },
 
   redo: () => {
-    const { history, future, nodes, edges } = get()
+    const { history, future } = get()
     if (future.length === 0) return
 
     const next = future[0]
     const nextFuture = future.slice(1)
-    const nextHistory = [...history, cloneSnapshot(nodes, edges)].slice(
+    const nextHistory = [...history, cloneSnapshot(get())].slice(
       -MAX_HISTORY,
     )
 
     set({
-      nodes: next.nodes,
-      edges: next.edges,
+      ...next,
       history: nextHistory,
       future: nextFuture,
       selectedNodeId: null,
       selectedEdgeId: null,
+      selectedNodeIds: [],
       ...syncHistoryFlags({ history: nextHistory, future: nextFuture }),
     })
   },
@@ -226,6 +231,11 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
   },
 
   addConnection: (connection) => {
+    const duplicate = get().connections.find((c) =>
+      (c.sourceNodeId ?? c.sourceId) === (connection.sourceNodeId ?? connection.sourceId) &&
+      (c.targetNodeId ?? c.targetId) === (connection.targetNodeId ?? connection.targetId) &&
+      c.sourcePort === connection.sourcePort && c.targetPort === connection.targetPort)
+    if (duplicate) return duplicate
     get().pushHistory()
     const conn = addConnection(connection)
     set({ connections: [...get().connections, conn] })
@@ -233,17 +243,20 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
   },
 
   removeConnection: (connId) => {
-    const removed = removeConnection(connId)
-    if (removed) {
-      set({
-        connections: get().connections.filter((c) => c.id !== connId),
-      })
+    if (!get().connections.some((connection) => connection.id === connId)) {
+      return false
     }
-    return removed
+    // Keep browser persistence in sync; in the Node dev server this is a no-op.
+    get().pushHistory()
+    removeConnection(connId)
+    set({
+      connections: get().connections.filter((c) => c.id !== connId),
+    })
+    return true
   },
 
   listConnections: () => {
-    return listConnections()
+    return [...get().connections]
   },
 
   mergeRemoteNodes: (incoming) => {
@@ -252,12 +265,21 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
     if (fresh.length > 0) set({ nodes: [...get().nodes, ...fresh] })
   },
 
-  mergeRemoteConnections: (incoming) => {
-    const existing = new Set(get().connections.map((conn) => conn.id))
-    const fresh = incoming.filter((conn) => !existing.has(conn.id))
-    if (fresh.length > 0) {
-      set({ connections: [...get().connections, ...fresh] })
-    }
+  syncRemoteConnections: (connections) => {
+    const active = new Set(connections.map((c) => `mcp-${c.id}`))
+    const keep = (edge: CanvasEdge) => !edge.id.startsWith("mcp-") || active.has(edge.id)
+    const reconcile = (snapshot: Snapshot) => ({
+      ...snapshot, connections, edges: snapshot.edges.filter(keep),
+    })
+    const state = get()
+    set({
+      connections,
+      edges: state.edges.filter(keep),
+      selectedEdgeId: state.selectedEdgeId?.startsWith("mcp-") && !active.has(state.selectedEdgeId)
+        ? null : state.selectedEdgeId,
+      history: state.history.map(reconcile),
+      future: state.future.map(reconcile),
+    })
   },
 
   mergeRemoteEdges: (incoming) => {
@@ -274,8 +296,10 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
     set({
       nodes: [],
       edges: [],
+      connections: [],
       selectedNodeId: null,
       selectedEdgeId: null,
+      selectedNodeIds: [],
     })
   },
 

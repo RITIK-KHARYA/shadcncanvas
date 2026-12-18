@@ -15,7 +15,7 @@ function resolveNodeId(
   componentType: string,
   preferred?: string,
 ): string | undefined {
-  if (preferred && nodes.some((node) => node.id === preferred)) return preferred
+  if (preferred) return nodes.find((node) => node.id === preferred && node.data.componentType === componentType)?.id
   for (let i = nodes.length - 1; i >= 0; i -= 1) {
     if (nodes[i].data.componentType === componentType) return nodes[i].id
   }
@@ -79,7 +79,7 @@ export function useMcpBridge() {
 
       const store = useGraphStore.getState()
       store.mergeRemoteNodes(snapshot.nodes ?? [])
-      store.mergeRemoteConnections(snapshot.connections ?? [])
+      store.syncRemoteConnections(remoteConnections.current)
       store.mergeRemoteEdges(snapshot.edges ?? [])
       materializeConnections(remoteConnections.current)
     }
@@ -95,15 +95,23 @@ export function useMcpBridge() {
       if (!remoteConnections.current.some((item) => item.id === connection.id)) {
         remoteConnections.current = [...remoteConnections.current, connection]
       }
-      useGraphStore.getState().mergeRemoteConnections([connection])
+      useGraphStore.getState().syncRemoteConnections(remoteConnections.current)
       materializeConnections(remoteConnections.current)
     }
 
+    const onConnectionRemoved = (event: Event) => {
+      const { id } = JSON.parse((event as MessageEvent).data)
+      remoteConnections.current = remoteConnections.current.filter((item) => item.id !== id)
+      useGraphStore.getState().syncRemoteConnections(remoteConnections.current)
+    }
+
+    events.addEventListener("connection.removed", onConnectionRemoved)
     events.addEventListener("snapshot", onSnapshot)
     events.addEventListener("node.added", onNodeAdded)
     events.addEventListener("connection.added", onConnectionAdded)
 
     return () => {
+      events.removeEventListener("connection.removed", onConnectionRemoved)
       events.removeEventListener("snapshot", onSnapshot)
       events.removeEventListener("node.added", onNodeAdded)
       events.removeEventListener("connection.added", onConnectionAdded)
