@@ -1,125 +1,87 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Github } from "lucide-react";
 import { Helmet } from "react-helmet-async";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
-import { CanvasGraph } from "./canvas-graph";
-import { Features } from "./features";
 import {
-  exportSection,
-  finalCta,
-  flow,
-  flowSection,
-  footer,
-  hero,
-  nav,
-  product,
-  rail,
-  stack,
-  titleBlock,
-} from "./content";
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  Download,
+  Menu,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
+import { sorting, convergence, replication } from "./machines.js";
+import "./landing.css";
 
-const GITHUB = product.github;
+const GITHUB = "https://github.com/RITIK-KHARYA/shadcncanvas";
+const RELEASES = `${GITHUB}/releases`;
+const BUILDER = "/app";
 
-function LogoMark() {
+const product = {
+  name: "Shadcn Canvas",
+  description:
+    "A visual canvas for shadcn/ui. Drag real components, wire their behavior, validate with Zod, and export React you own.",
+};
+
+/* ------------------------------------------------------------------ */
+/* primitives                                                          */
+/* ------------------------------------------------------------------ */
+
+function LogoMark({ size = 20 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 26 26" className="size-[26px] shrink-0" aria-hidden="true">
-      <rect
-        x="0.5"
-        y="0.5"
-        width="25"
-        height="25"
-        rx="6"
-        fill="#fff"
-        stroke="rgba(20,23,24,0.2)"
-      />
-      <circle cx="13" cy="13" r="4" className="fill-lp-signal" />
+    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
+      <rect width="8" height="8" fill="currentColor" />
+      <rect x="12" width="8" height="8" fill="currentColor" />
+      <rect y="12" width="8" height="8" fill="currentColor" />
+      <rect x="12" y="12" width="8" height="8" fill="#F26B0F" />
+      <rect x="8" y="8" width="4" height="4" fill="currentColor" />
     </svg>
   );
 }
 
-function HeroCta({
-  tone,
-  primary,
-  secondary,
-  className,
-}: {
-  tone: "light" | "dark";
-  primary: string;
-  secondary: string;
-  className?: string;
-}) {
-  const onLight = tone === "light";
-
+function Brand() {
   return (
-    <div className={cn("flex flex-wrap items-center gap-3", className)}>
-      <Button
-        asChild
-        className={cn(
-          "h-11 rounded-lg px-5 text-[14px] font-medium",
-          onLight
-            ? "bg-lp-ink text-lp-on-ink hover:bg-lp-ink/90"
-            : "bg-lp-on-ink text-lp-ink hover:bg-white"
-        )}
-      >
-        <Link to={product.builder}>{primary}</Link>
-      </Button>
-      <Button
-        asChild
-        className={cn(
-          "h-11 rounded-lg px-5 text-[14px] font-medium has-[>svg]:px-5",
-          onLight
-            ? "border border-lp-ink/20 bg-white text-lp-ink hover:bg-lp-ink/5"
-            : "border border-lp-on-ink/30 bg-transparent text-lp-on-ink hover:bg-lp-on-ink/10"
-        )}
-      >
-        <a href={GITHUB} target="_blank" rel="noreferrer">
-          <Github />
-          {secondary}
-        </a>
-      </Button>
-    </div>
+    <Link className="brand" to="/">
+      <LogoMark size={23} /> Shadcn Canvas
+    </Link>
   );
 }
 
-function TopBar() {
+function Nav() {
+  const [open, setOpen] = useState(false);
   return (
-    <header className="lp-grid-bg sticky top-0 z-30 border-b border-lp-hairline px-6 sm:px-16">
-      <div className="mx-auto flex w-full max-w-[1312px] items-center justify-between py-4">
-        <Link to="/" className="flex items-center gap-2.5">
-          <LogoMark />
-          <span className="font-display text-[17px] font-bold tracking-[-0.02em] text-lp-ink">
-            {product.name}
-          </span>
+    <header
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setOpen(false);
+      }}
+    >
+      <Brand />
+      <nav id="site-links" data-open={open} onClick={() => setOpen(false)}>
+        <a href="#canvas">Features</a>
+        <a href="#components">Playground</a>
+        <a href="#flow">Type checks</a>
+        <a href={RELEASES} target="_blank" rel="noreferrer">
+          Changelog <ArrowUpRight size={14} />
+        </a>
+      </nav>
+      <div className="actions">
+        <a className="source" href={GITHUB} target="_blank" rel="noreferrer">
+          GitHub <ArrowUpRight size={15} />
+        </a>
+        <Link className="primary" to={BUILDER}>
+          Open builder <ArrowRight size={16} />
         </Link>
-
-        <nav className="flex items-center gap-7">
-          {nav.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="hidden text-[14px] text-lp-ink transition-opacity hover:opacity-60 sm:block"
-            >
-              {item.label}
-            </a>
-          ))}
-          <a
-            href={GITHUB}
-            target="_blank"
-            rel="noreferrer"
-            className="hidden text-[14px] text-lp-muted transition-colors hover:text-lp-ink sm:block"
-          >
-            GitHub
-          </a>
-          <Button
-            asChild
-            className="h-10 rounded-lg bg-lp-ink px-4 text-[14px] font-medium text-lp-on-ink hover:bg-lp-ink/90"
-          >
-            <Link to={product.builder}>{hero.primary}</Link>
-          </Button>
-        </nav>
+        <button
+          className="menu"
+          aria-label="Toggle navigation"
+          aria-expanded={open}
+          aria-controls="site-links"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? <X /> : <Menu />}
+        </button>
       </div>
     </header>
   );
@@ -127,307 +89,321 @@ function TopBar() {
 
 function Hero() {
   return (
-    <section className="relative z-10 px-6 pb-14 pt-16 sm:px-16 sm:pt-20">
-      <div className="mx-auto flex w-full max-w-[1312px] flex-col gap-12">
-        <div className="flex flex-col gap-12 lg:flex-row lg:items-start lg:justify-between lg:gap-16">
-          <div className="max-w-[760px]">
-            <h1 className="font-display text-[42px] leading-[1.0] font-bold tracking-[-0.04em] text-balance text-lp-ink sm:text-[56px] lg:text-[72px]">
-              {hero.headline}
-            </h1>
-            <p className="mt-7 max-w-[540px] text-[15px] leading-[1.65] text-lp-muted sm:text-[16px]">
-              {hero.sub}
-            </p>
-            <HeroCta
-              tone="light"
-              primary={hero.primary}
-              secondary={hero.secondary}
-              className="mt-10"
-            />
-          </div>
-
-          <div className="w-full shrink-0 border-t border-lp-hairline lg:max-w-[392px]">
-            {rail.map((item) => (
-              <div
-                key={item.ref}
-                className="flex gap-4 border-b border-lp-hairline py-4 last:border-b-0"
-              >
-                <span
-                  className={cn(
-                    "w-[46px] shrink-0 pt-0.5 font-mono text-[11px]",
-                    item.accent ? "text-lp-verdigris" : "text-lp-signal"
-                  )}
-                >
-                  {item.ref}
-                </span>
-                <div className="flex flex-col gap-1">
-                  <span className="text-[14px] font-semibold text-lp-ink">
-                    {item.title}
-                  </span>
-                  <span className="text-[13px] leading-[1.5] text-lp-muted">
-                    {item.body}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <CanvasGraph />
-      </div>
+    <section className="hero">
+      <h1>
+        Build visually. <span>Ship React.</span>
+      </h1>
+      <p>
+        Arrange shadcn/ui components on a canvas, connect their behavior, and
+        export editable React code.
+      </p>
     </section>
   );
 }
 
-function Parts() {
-  return (
-    <section className="relative z-10 border-y border-lp-hairline">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-stretch px-6 sm:px-16">
-        <span className="flex w-[131px] shrink-0 items-center py-4 font-mono text-[13px] text-lp-muted">
-          Built with
-        </span>
-        {stack.map((item) => (
-          <span
-            key={item}
-            className="flex items-center border-l border-lp-hairline px-5 py-4 font-mono text-[13px] text-lp-ink"
-          >
-            {item}
-          </span>
-        ))}
-      </div>
-    </section>
-  );
-}
+const studies = [
+  {
+    draw: sorting,
+    title: "Compose.",
+    sub: "Real components.",
+    text: "Drag a button, input, or form onto the canvas and edit its props in place.",
+  },
+  {
+    draw: convergence,
+    title: "Connect.",
+    sub: "Typed edges.",
+    text: "Wire events to actions. The canvas checks that the data types match as you connect them.",
+  },
+  {
+    draw: replication,
+    title: "Export.",
+    sub: "React code.",
+    text: "Turn your graph into React and TypeScript files you can edit in your own project.",
+  },
+];
 
-function Flow() {
-  const step = 1312 / flow.length;
-  const center = (index: number) => step * (index + 0.5);
-
-  return (
-    <section
-      id="flow"
-      className="relative z-10 scroll-mt-20 px-6 py-20 sm:px-16 lg:py-24"
-    >
-      <div className="mx-auto flex w-full max-w-[1312px] flex-col gap-14">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-16">
-          <h2 className="font-display max-w-[620px] text-[34px] leading-[1.06] font-bold tracking-[-0.035em] text-lp-ink sm:text-[44px]">
-            {flowSection.heading}
-          </h2>
-          <p className="max-w-[330px] text-[14px] leading-[1.6] text-lp-muted">
-            {flowSection.lead}
-          </p>
-        </div>
-
-        <div className="relative pt-16">
-          <svg
-            viewBox="0 0 1312 56"
-            fill="none"
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 hidden w-full lg:block"
-          >
-            <line
-              x1={center(0)}
-              y1="28"
-              x2={center(flow.length - 1)}
-              y2="28"
-              stroke="rgba(20,23,24,0.18)"
-            />
-            {flow.map((item, index) => (
-              <g key={item.title}>
-                <circle
-                  cx={center(index)}
-                  cy="28"
-                  r="13"
-                  className="fill-lp-panel"
-                  stroke="rgba(20,23,24,0.22)"
-                />
-                <text
-                  x={center(index)}
-                  y="32.5"
-                  textAnchor="middle"
-                  className="fill-lp-ink font-mono"
-                  style={{ fontSize: 11 }}
-                >
-                  {String(index + 1).padStart(2, "0")}
-                </text>
-              </g>
-            ))}
-          </svg>
-
-          <div className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:grid-cols-6 lg:gap-x-0">
-            {flow.map((item, index) => (
-              <div key={item.title} className="flex flex-col gap-2 lg:pr-8">
-                <span className="font-mono text-[11px] text-lp-signal lg:hidden">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <h3 className="text-[15px] font-semibold text-lp-ink">
-                  {item.title}
-                </h3>
-                <p className="text-[13px] leading-[1.5] text-lp-muted">
-                  {item.body}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Export() {
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(exportSection.code);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
+function Machine({ draw }: { draw: typeof sorting }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current!;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let visible = false,
+      frame = 0;
+    const start = performance.now();
+    function paint(now: number) {
+      if (!ctx) return;
+      ctx.setTransform(2, 0, 0, 2, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#060707";
+      ctx.fillRect(0, 0, 612, 530);
+      draw(ctx, reduced.matches ? 0 : (now - start) / 1000);
+      if (visible && !reduced.matches) frame = requestAnimationFrame(paint);
     }
-  };
+    function update() {
+      cancelAnimationFrame(frame);
+      if (visible) paint(performance.now());
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      update();
+    });
+    observer.observe(canvas);
+    reduced.addEventListener("change", update);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      reduced.removeEventListener("change", update);
+    };
+  }, [draw]);
+  return <canvas aria-hidden="true" ref={ref} width={1224} height={1060} />;
+}
 
+function Features() {
   return (
-    <section
-      id="export"
-      className="relative z-10 scroll-mt-20 px-6 py-20 sm:px-16 lg:py-24"
-    >
-      <div className="mx-auto flex w-full max-w-[1312px] flex-col gap-12 lg:flex-row lg:items-start lg:gap-[72px]">
-        <div className="flex w-full max-w-[420px] shrink-0 flex-col">
-          <h2 className="font-display text-[34px] leading-[1.06] font-bold tracking-[-0.035em] text-lp-ink sm:text-[40px]">
-            {exportSection.heading}
-          </h2>
-          <p className="mt-5 text-[15px] leading-[1.6] text-lp-muted">
-            {exportSection.lead}
-          </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Button
-              onClick={copy}
-              className="h-11 rounded-lg bg-lp-ink px-5 text-[14px] font-medium text-lp-on-ink hover:bg-lp-ink/90"
-            >
-              {copied ? "Copied" : exportSection.primary}
-            </Button>
-            <Button
-              asChild
-              className="h-11 rounded-lg border border-lp-ink/20 bg-white px-5 text-[14px] font-medium text-lp-ink hover:bg-lp-ink/5"
-            >
-              <Link to={product.builder}>{exportSection.secondary}</Link>
-            </Button>
+    <section className="studies" tabIndex={0} id="canvas" aria-label="Features">
+      {studies.map(({ draw, title, sub, text }) => (
+        <article key={title}>
+          <Machine draw={draw} />
+          <div>
+            <h2>
+              {title} <span>{sub}</span>
+            </h2>
+            <p>{text}</p>
           </div>
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] bg-lp-ink">
-          <div className="flex items-center justify-between gap-4 px-7 py-4">
-            <span className="font-mono text-[12px] text-lp-signal">
-              {exportSection.file}
-            </span>
-            <span className="font-mono text-[12px] text-lp-on-ink/40">
-              {exportSection.meta}
-            </span>
-          </div>
-          <pre className="overflow-x-auto border-t border-lp-on-ink/10 px-7 py-6 font-mono text-[12.5px] leading-[22px] text-lp-on-ink/85">{exportSection.code}</pre>
-        </div>
-      </div>
+        </article>
+      ))}
     </section>
+  );
+}
+
+const parts = {
+  Input:
+    '<Input id="email" name="email" type="email" placeholder="Email address" required />',
+  Button: '<Button type="submit">Subscribe</Button>',
+  Label: "<Label>Email address</Label>",
+  Checkbox: '<Checkbox name="updates" aria-label="Product updates" />',
+};
+
+type Part = keyof typeof parts;
+const palette = Object.keys(parts) as Part[];
+
+function Scene() {
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<Part[]>(["Input", "Button"]);
+  const [source, setSource] = useState(false);
+  const [resolution, setResolution] = useState<"fixed" | "ignored" | null>(
+    null,
+  );
+  const matches = palette.filter((key) =>
+    key.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const ordered = (["Label", "Input", "Checkbox", "Button"] as const).filter(
+    (key) => chosen.includes(key),
+  );
+  const code =
+    ordered
+      .map(
+        (key) =>
+          "import { " +
+          key +
+          ' } from "@/components/ui/' +
+          key.toLowerCase() +
+          '";',
+      )
+      .join("\n") +
+    '\n\nexport function Signup() {\n  return (\n    <form className="grid gap-4">\n' +
+    ordered
+      .map(
+        (key) =>
+          "      " +
+          (key === "Label" && chosen.includes("Input")
+            ? parts.Label.replace("<Label>", '<Label htmlFor="email">')
+            : parts[key]),
+      )
+      .join("\n") +
+    "\n    </form>\n  );\n}\n";
+  const download = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([code], { type: "text/plain" }));
+    link.download = "Signup.tsx";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  return (
+    <>
+      <section className="lab" id="components">
+        <div>
+          <h2>Try the canvas.</h2>
+          <p>
+            Add or remove components to see how a sign-up form translates into
+            JSX.
+          </p>
+          <label className="search">
+            <Search size={17} />
+            <input
+              type="search"
+              aria-label="Search components"
+              placeholder="Search components"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <div className="palette">
+            {matches.map((key) => {
+              const active = chosen.includes(key);
+              return (
+                <button
+                  key={key}
+                  aria-pressed={active}
+                  onClick={() =>
+                    setChosen(
+                      active
+                        ? chosen.filter((k) => k !== key)
+                        : [...chosen, key],
+                    )
+                  }
+                >
+                  {active ? <Check size={15} /> : <Plus size={15} />}
+                  {key}
+                </button>
+              );
+            })}
+            {!matches.length && <p role="status">No matching components.</p>}
+          </div>
+        </div>
+        <div className="workbench">
+          <div className="bar">
+            <button aria-pressed={!source} onClick={() => setSource(false)}>
+              Nodes
+            </button>
+            <button aria-pressed={source} onClick={() => setSource(true)}>
+              Signup.tsx
+            </button>
+            <button onClick={download} aria-label="Download Signup.tsx">
+              <Download size={16} /> Download
+            </button>
+          </div>
+          {source ? (
+            <pre>
+              <code>{code}</code>
+            </pre>
+          ) : (
+            <div className="graph">
+              {!ordered.length && <p>Choose a component to begin.</p>}
+              {ordered.map((key) => (
+                <button
+                  key={key}
+                  className="unit"
+                  onClick={() => setChosen(chosen.filter((k) => k !== key))}
+                  aria-label={"Remove " + key}
+                >
+                  <i />
+                  {key}
+                  <small>
+                    {
+                      {
+                        Input: "email",
+                        Button: "submit",
+                        Label: "Email address",
+                        Checkbox: "updates",
+                      }[key]
+                    }
+                  </small>
+                  <X size={14} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+      <section className="lab" id="flow">
+        <div>
+          <h2>Check the connection.</h2>
+          <p>
+            The API returns a number, but the input expects text. Convert the
+            value or leave the two nodes disconnected.
+          </p>
+        </div>
+        <div className="edge">
+          <div className="pair">
+            <code>API · number</code>
+            <span>
+              {resolution === "fixed"
+                ? "String()"
+                : resolution === "ignored"
+                  ? "×"
+                  : "?"}
+            </span>
+            <code>Input · string</code>
+          </div>
+          <div className="decision">
+            <p role="status">
+              {resolution === "fixed"
+                ? "Connected as text"
+                : resolution === "ignored"
+                  ? "Connection skipped"
+                  : "Type mismatch"}
+            </p>
+            {resolution ? (
+              <button onClick={() => setResolution(null)}>Reset</button>
+            ) : (
+              <>
+                <button onClick={() => setResolution("fixed")}>Fix</button>
+                <button onClick={() => setResolution("ignored")}>Ignore</button>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+    </>
   );
 }
 
 function FinalCta() {
   return (
-    <section className="relative z-10 border-t-2 border-lp-signal bg-lp-ink px-6 py-20 sm:px-16 lg:py-28">
-      <div className="mx-auto flex w-full max-w-[1312px] flex-col">
-        <h2 className="font-display max-w-[820px] text-[36px] leading-[1.04] font-bold tracking-[-0.04em] text-lp-on-ink sm:text-[50px] lg:text-[56px]">
-          {finalCta.heading}
-        </h2>
-        <p className="mt-6 max-w-[520px] text-[15px] leading-[1.65] text-lp-on-ink/55 sm:text-[16px]">
-          {finalCta.lead}
-        </p>
-        <HeroCta
-          tone="dark"
-          primary={finalCta.primary}
-          secondary={finalCta.secondary}
-          className="mt-9"
-        />
-      </div>
+    <section className="finish" id="export">
+      <h2>
+        From canvas <span>to code.</span>
+      </h2>
+      <Link className="primary" to={BUILDER}>
+        Open builder <ArrowRight size={18} />
+      </Link>
     </section>
   );
 }
 
 function Footer() {
   return (
-    <footer className="relative z-10 px-6 pb-12 pt-16 sm:px-16 lg:pt-20">
-      <div className="mx-auto flex w-full max-w-[1312px] flex-col gap-16">
-        <div className="flex flex-col gap-12 lg:flex-row lg:justify-between lg:gap-16">
-          <div className="max-w-[420px]">
-            <div className="flex items-center gap-2.5">
-              <LogoMark />
-              <span className="font-display text-[17px] font-bold tracking-[-0.02em] text-lp-ink">
-                {product.name}
-              </span>
-            </div>
-            <p className="mt-6 text-[14px] leading-[1.6] text-lp-muted">
-              {footer.description}
-            </p>
-          </div>
-
-          <div className="w-full border-t border-lp-hairline lg:max-w-[424px]">
-            {titleBlock.map((entry) => (
-              <div
-                key={entry.label}
-                className="flex items-center justify-between gap-6 border-b border-lp-hairline py-3"
-              >
-                <span className="font-mono text-[11px] tracking-[0.12em] text-lp-muted uppercase">
-                  {entry.label}
-                </span>
-                <span className="font-mono text-[13px] text-lp-ink">
-                  {entry.value}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3 text-[13px] text-lp-muted sm:flex-row sm:items-center sm:justify-between">
-          <span>{footer.copyright}</span>
-          <a
-            href={GITHUB}
-            target="_blank"
-            rel="noreferrer"
-            className="transition-colors hover:text-lp-ink"
-          >
-            {footer.githubLabel}
-          </a>
-        </div>
-      </div>
+    <footer>
+      <Brand />
+      <a href="#flow">Type checks</a>
+      <a className="source" href={GITHUB} target="_blank" rel="noreferrer">
+        GitHub <ArrowUpRight size={15} />
+      </a>
     </footer>
   );
 }
-
 export function LandingV2() {
   return (
     <>
-      {/* Per-route metadata only. Global tags (charset, viewport, keywords,
-          author, theme-color, og:image, twitter:card) live in index.html so
-          there is exactly one source of truth for each. */}
       <Helmet>
-        <title>Shadcn Canvas — Visual Builder for shadcn/ui Components</title>
+        <title>Shadcn Canvas — Visual Canvas for shadcn/ui</title>
         <meta name="description" content={product.description} />
         <meta name="robots" content="index, follow" />
         <link rel="canonical" href="https://shadcncanvas.vercel.app/" />
-
         <meta property="og:url" content="https://shadcncanvas.vercel.app/" />
         <meta
           property="og:title"
-          content="Shadcn Canvas — Visual Builder for shadcn/ui Components"
+          content="Shadcn Canvas — Visual Canvas for shadcn/ui"
         />
         <meta property="og:description" content={product.description} />
-
         <meta
           name="twitter:title"
-          content="Shadcn Canvas — Visual Builder for shadcn/ui Components"
+          content="Shadcn Canvas — Visual Canvas for shadcn/ui"
         />
         <meta name="twitter:description" content={product.description} />
-
         <script type="application/ld+json">
           {JSON.stringify({
             "@context": "https://schema.org",
@@ -437,42 +413,23 @@ export function LandingV2() {
             operatingSystem: "Web",
             url: "https://shadcncanvas.vercel.app/",
             description: product.description,
-            offers: {
-              "@type": "Offer",
-              price: "0",
-              priceCurrency: "USD",
-            },
+            offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
             author: {
               "@type": "Person",
               name: "Ritik Kharya",
               url: "https://github.com/RITIK-KHARYA",
             },
-            featureList: [
-              "Infinite Canvas with pan/zoom",
-              "54+ shadcn/ui components",
-              "Live component rendering",
-              "Node wiring for logic flow",
-              "Prop inspector with real-time updates",
-              "Zod schema validation",
-              "Code generation export",
-              "ZIP export functionality",
-              "Theme customization with OKLCH",
-              "History management (undo/redo)",
-              "Drag & drop component placement",
-              "LocalStorage persistence",
-            ],
           })}
         </script>
       </Helmet>
 
-      <div className="lp-root">
-        <TopBar />
+      <div className="glyph-home">
+        <Nav />
         <main>
           <Hero />
-          <Parts />
           <Features />
-          <Flow />
-          <Export />
+          <Scene />
+
           <FinalCta />
         </main>
         <Footer />

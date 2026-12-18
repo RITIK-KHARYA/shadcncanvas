@@ -1,0 +1,407 @@
+.glyph-home {
+  --text: #f5f3ef;
+  --soft: #a4a2a1;
+  background: #000;
+  color: var(--text);
+  font-family: Inter, Arial, sans-serif;
+  min-height: 100vh;
+  letter-spacing: -0.02em;
+  padding: 0 max(5vw, (100vw - 1280px)/2);
+  -webkit-font-smoothing: antialiased;
+}
+.glyph-home :where(header, nav, a, button, .actions, footer) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.glyph-home header,
+.glyph-home footer {
+  justify-content: space-between;
+  padding: 26px 0;
+  position: relative;
+}
+.glyph-home .brand {
+  font-size: 18px;
+  letter-spacing: -0.045em;
+  font-weight: 600;
+  gap: 11px;
+}
+.glyph-home nav,
+.glyph-home .actions {
+  gap: 28px;
+  color: #b8b8b8;
+  font-size: 14px;
+}
+.glyph-home :is(a, button) {
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+  cursor: pointer;
+}
+.glyph-home :is(nav a, .source):hover {
+  color: white;
+}
+.glyph-home .primary {
+  background: var(--text);
+  color: #111;
+  border-radius: 9px;
+  padding: 10px 16px;
+  font-weight: 500;
+  gap: 12px;
+}
+.glyph-home .primary:hover {
+  background: #dad8d4;
+}
+.glyph-home .menu {
+  display: none;
+}
+.glyph-home .hero {
+  text-align: center;
+  padding: clamp(52px, 6vw, 96px) 0 64px;
+}
+.glyph-home :is(h1, h2) {
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.061em;
+}
+.glyph-home h1 {
+  font-size: clamp(52px, 6.6vw, 100px);
+}
+.glyph-home :is(h1, h2) span {
+  color: #999797;
+}
+.glyph-home p {
+  color: #aca9a7;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.glyph-home .hero p {
+  max-width: 550px;
+  margin: 22px auto 0;
+  font-size: clamp(17px, 1.35vw, 20px);
+  text-wrap: balance;
+}
+.glyph-home .studies {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 2vw, 32px);
+}
+.glyph-home article {
+  background: #060707;
+  overflow: hidden;
+  border-radius: 22px;
+}
+.glyph-home canvas {
+  width: 100%;
+  display: block;
+  transform: scale(0.94) translateY(2%);
+}
+.glyph-home article div {
+  padding: 12px clamp(20px, 2.35vw, 34px) 38px;
+}
+.glyph-home article h2 {
+  font-size: clamp(26px, 2.66vw, 40px);
+  font-weight: 400;
+  letter-spacing: -0.05em;
+}
+.glyph-home article span {
+  display: block;
+}
+.glyph-home article p {
+  margin-top: 16px;
+  font-size: clamp(14px, 1.1vw, 16px);
+}
+.glyph-home header nav {
+  gap: 30px;
+}
+.glyph-home .lab {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  align-items: center;
+  gap: 9%;
+  margin: clamp(96px, 12vw, 180px) 0;
+}
+.glyph-home .lab h2,
+.glyph-home .finish h2 {
+  font-size: clamp(38px, 4.2vw, 64px);
+  font-weight: 400;
+  text-wrap: balance;
+}
+.glyph-home .lab h2 + p {
+  margin: 20px 0;
+  max-width: 390px;
+}
+.glyph-home :is(.palette, .search, .bar, .decision, .pair) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.glyph-home .search {
+  padding: 13px 0;
+  border-bottom: 1px solid #303030;
+  color: #a3a3a3;
+}
+.glyph-home .search input {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}
+.glyph-home .search:focus-within {
+  border-color: white;
+}
+.glyph-home .palette {
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+.glyph-home .lab button {
+  font-size: 14px;
+  color: #aaa;
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+.glyph-home .lab button:hover,
+.glyph-home .lab button[aria-pressed="true"] {
+  background: #222;
+  color: white;
+}
+.glyph-home .palette svg {
+  color: #78c7bd;
+}
+.glyph-home :is(.workbench, .edge) {
+  background: #0a0b0b;
+  overflow: hidden;
+  border-radius: 20px;
+  min-width: 0;
+}
+.glyph-home .bar {
+  padding: 12px;
+  gap: 4px;
+}
+.glyph-home .bar button:last-child {
+  margin-left: auto;
+}
+.glyph-home :is(pre, .graph) {
+  height: 398px;
+  overflow: auto;
+  padding: 28px;
+  background: #0d0e0e;
+}
+.glyph-home .graph {
+  background-image: radial-gradient(#262626 1px, transparent 1px);
+  background-size: 18px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 30px;
+}
+.glyph-home .unit {
+  position: relative;
+  min-height: 54px;
+  background: #191a1a;
+  width: min(260px, 100%);
+}
+.glyph-home .unit + .unit:before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -30px;
+  height: 30px;
+  width: 1px;
+  background: #76b5ae;
+}
+.glyph-home .unit i {
+  width: 8px;
+  height: 8px;
+  background: #e29a5e;
+  border-radius: 2px;
+}
+.glyph-home .unit:nth-child(even) i {
+  background: #aa83e7;
+}
+.glyph-home .unit small {
+  margin-left: auto;
+  color: #aaa;
+}
+.glyph-home :is(code, small) {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+}
+.glyph-home pre {
+  color: #94d8c7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.glyph-home .edge {
+  padding: clamp(18px, 3vw, 42px);
+}
+.glyph-home .pair {
+  justify-content: space-between;
+  margin: 18px 0 46px;
+}
+.glyph-home .pair span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffa86b;
+}
+.glyph-home .pair span:before,
+.glyph-home .pair span:after {
+  content: "";
+  height: 1px;
+  background: #655747;
+  flex: 1;
+}
+.glyph-home .decision p {
+  margin-right: auto;
+  font-size: 14px;
+}
+.glyph-home .decision button {
+  background: #1a1a1a;
+  color: white;
+}
+.glyph-home .finish {
+  text-align: center;
+  padding: 40px 0 120px;
+}
+.glyph-home .finish a {
+  width: max-content;
+  margin: 32px auto 0;
+  padding: 14px 24px;
+}
+.glyph-home footer {
+  font-size: 14px;
+  color: var(--soft);
+  gap: 25px;
+}
+.glyph-home footer .brand {
+  margin-right: auto;
+  color: var(--text);
+}
+@media (max-width: 1000px) {
+  .glyph-home header nav,
+  .glyph-home .actions {
+    gap: 16px;
+  }
+  .glyph-home .lab {
+    gap: 5%;
+  }
+  .glyph-home header .source {
+    display: none;
+  }
+}
+@media (max-width: 870px) {
+  .glyph-home header nav {
+    display: none;
+  }
+  .glyph-home header nav[data-open="true"] {
+    display: flex;
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    align-items: stretch;
+    flex-direction: column;
+    background: #141414;
+    z-index: 2;
+    padding: 22px;
+    border-radius: 16px;
+  }
+  .glyph-home .menu {
+    display: flex;
+  }
+  .glyph-home .lab {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .glyph-home .studies {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin-inline: -5vw;
+    padding-inline: 5vw;
+    scroll-padding-inline: 5vw;
+    scrollbar-width: thin;
+    scrollbar-color: #363636 black;
+  }
+  .glyph-home article {
+    flex: 0 0 min(82vw, 365px);
+    scroll-snap-align: start;
+  }
+  .glyph-home article div {
+    padding: 14px 24px 32px;
+  }
+  .glyph-home article h2 {
+    font-size: clamp(25px, 8vw, 32px);
+  }
+}
+@media (max-width: 600px) {
+  .glyph-home header {
+    padding: 18px 0;
+  }
+  .glyph-home header .brand {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .glyph-home header .brand svg {
+    width: 18px;
+  }
+  .glyph-home header .primary {
+    padding: 9px 10px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .glyph-home .actions {
+    gap: 12px;
+  }
+  .glyph-home h1 {
+    font-size: clamp(40px, 12.4vw, 64px);
+  }
+  .glyph-home h1 span {
+    display: block;
+  }
+  .glyph-home .hero {
+    padding: 48px 0;
+  }
+  .glyph-home .hero p {
+    font-size: 16px;
+  }
+  .glyph-home .lab button {
+    font-size: 12px;
+    padding: 9px;
+  }
+  .glyph-home .pair code {
+    font-size: 10px;
+  }
+  .glyph-home footer {
+    flex-wrap: wrap;
+  }
+  .glyph-home footer .brand {
+    width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .glyph-home header .primary svg {
+    display: none;
+  }
+  .glyph-home .actions {
+    gap: 6px;
+  }
+  .glyph-home .bar button {
+    padding-inline: 5px;
+  }
+  .glyph-home .pair {
+    gap: 4px;
+  }
+}
+.glyph-home section[id] {
+  scroll-margin-top: 40px;
+}
+.glyph-home :focus-visible:not(input) {
+  outline: 2px solid #f7a45d;
+  outline-offset: 3px;
+}
+.glyph-home .studies:focus-visible {
+  outline-offset: -3px;
+}
